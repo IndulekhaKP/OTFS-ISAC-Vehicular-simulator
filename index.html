@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OTFS-ISAC Vehicular Simulator</title>
+  <style>
+    :root { color-scheme: dark; --bg:#08111f; --panel:#101d31; --line:#29415e; --text:#e8f1ff; --muted:#9cb0ca; --cyan:#42d9ff; --gold:#ffd166; --green:#54e39a; --red:#ff7285; }
+    * { box-sizing:border-box; } body { margin:0; background:linear-gradient(135deg,#07111f,#0c1830); color:var(--text); font:14px/1.45 Inter,Segoe UI,system-ui,sans-serif; }
+    header { padding:26px clamp(18px,5vw,64px) 18px; border-bottom:1px solid var(--line); background:rgba(5,13,26,.56); }
+    h1 { margin:0; font-size:clamp(22px,3.2vw,34px); letter-spacing:-.04em; } header p { color:var(--muted); margin:6px 0 0; }
+    main { max-width:1400px; margin:auto; padding:20px; display:grid; grid-template-columns:290px 1fr; gap:20px; }
+    .panel { background:rgba(16,29,49,.92); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 18px 50px rgba(0,0,0,.16); }
+    h2 { font-size:15px; letter-spacing:.02em; margin:0 0 14px; } h3 { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin:18px 0 8px; }
+    label { display:block; color:var(--muted); margin-top:10px; font-size:12px; } input { width:100%; margin-top:4px; border:1px solid var(--line); border-radius:7px; color:var(--text); background:#091526; padding:8px 9px; font:inherit; } input:focus { outline:2px solid var(--cyan); outline-offset:1px; }
+    button { border:0; border-radius:8px; padding:10px 12px; cursor:pointer; background:var(--cyan); color:#00121b; font-weight:700; width:100%; margin-top:18px; } button:hover { filter:brightness(1.08); }
+    .right { display:grid; gap:20px; } .metrics { display:grid; grid-template-columns:repeat(4,minmax(110px,1fr)); gap:12px; } .metric { background:#0a1628; border:1px solid var(--line); border-radius:10px; padding:12px; } .metric .k { font-size:11px; color:var(--muted); } .metric .v { font-size:20px; font-weight:650; margin-top:3px; letter-spacing:-.03em; } .metric .u { font-size:11px; color:var(--muted); margin-left:3px; }
+    .grid { display:grid; grid-template-columns:1.1fr .9fr; gap:20px; } canvas { display:block; width:100%; height:auto; background:#081423; border-radius:9px; border:1px solid var(--line); } .formula { color:var(--muted); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; padding:10px; background:#091526; border-radius:8px; margin-top:12px; overflow-wrap:anywhere; }
+    .result { display:grid; grid-template-columns:1fr auto; gap:8px; border-bottom:1px solid var(--line); padding:8px 0; } .result:last-child { border:0; } .result span:first-child { color:var(--muted); }
+    .note { margin:0; color:var(--muted); font-size:12px; } .accent { color:var(--cyan); } .ok { color:var(--green); } .warn { color:var(--gold); }
+    @media(max-width:850px) { main { grid-template-columns:1fr; } .metrics { grid-template-columns:repeat(2,1fr); } .grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header><h1>OTFS-ISAC vehicular simulator</h1><p>Interactive delay-Doppler sensing and predictive beamforming model.</p></header>
+  <main>
+    <aside class="panel"><h2>Scenario inputs</h2>
+      <h3>Vehicle</h3>
+      <label>Longitudinal position x (m)<input id="x" type="number" value="20" step="1"></label>
+      <label>Perpendicular RSU-vehicle offset y (m)<input id="y" type="number" value="50" min="0.1" step="1"></label>
+      <label>Speed along road (m/s)<input id="v" type="number" value="15" step="0.1"></label>
+      <label>Angle prediction error (deg)<input id="err" type="number" value="1" step="0.1"></label>
+      <h3>OTFS / radio</h3>
+      <label>Carrier frequency (GHz)<input id="fc" type="number" value="3" min="0.1" step="0.1"></label>
+      <label>Subcarrier spacing (kHz)<input id="df" type="number" value="6" min="0.1" step="0.1"></label>
+      <label>Delay bins M<input id="m" type="number" value="128" min="8" step="1"></label>
+      <label>Doppler bins N<input id="n" type="number" value="30" min="4" step="1"></label>
+      <label>RSU antenna elements Nₜ<input id="nt" type="number" value="64" min="1" max="256" step="1"></label>
+      <label>Reference sensing SNR at 100 m (dB)<input id="snr" type="number" value="20" step="1"></label>
+      <label>Communication SNR (dB)<input id="commsnr" type="number" value="12" step="1"></label>
+      <button id="run">Update simulation</button>
+    </aside>
+    <section class="right">
+      <section class="metrics">
+        <div class="metric"><div class="k">Range</div><div><span class="v" id="range">–</span><span class="u">m</span></div></div>
+        <div class="metric"><div class="k">Radar Doppler</div><div><span class="v" id="doppler">–</span><span class="u">Hz</span></div></div>
+        <div class="metric"><div class="k">Delay / Doppler bin</div><div><span class="v" id="bins">–</span></div></div>
+        <div class="metric"><div class="k">Beamforming gain</div><div><span class="v" id="gain">–</span><span class="u">dB</span></div></div>
+        <div class="metric"><div class="k">QPSK OTFS BER</div><div><span class="v" id="ber">–</span></div></div>
+      </section>
+      <section class="grid">
+        <div class="panel"><h2>Road geometry and predicted beam</h2><canvas id="road" width="720" height="360" aria-label="Road geometry plot"></canvas><div class="formula">γ = 2d/c &nbsp; • &nbsp; ω = 2vf<sub>c</sub>cos(θ)/c &nbsp; • &nbsp; θ = asin(x/d)</div></div>
+        <div class="panel"><h2>Derived OTFS-ISAC quantities</h2>
+          <div id="derived"></div>
+          <p class="note">Includes a single-path QPSK OTFS DD-domain transmission, AWGN channel, circular-shift detector, and a 2D matched-filter radar search. Assumes a monostatic RSU and λ/2 ULA.</p>
+        </div>
+      </section>
+      <section class="panel"><h2>Delay-Doppler occupancy</h2><canvas id="dd" width="1040" height="300" aria-label="Delay Doppler grid plot"></canvas><p class="note">Gold: physical fractional-bin return. Cyan ring: nearest-bin peak found by the matched-filter search. The communication experiment uses that nearest-bin DD shift.</p></section>
+    </section>
+  </main>
+  <script>
+  const c=299792458, $=id=>document.getElementById(id), ids=['x','y','v','err','fc','df','m','n','nt','snr','commsnr'];
+  const val=id=>Number($(id).value)||0, fmt=(x,n=2)=>Number(x).toLocaleString(undefined,{maximumFractionDigits:n});
+  function plotRoad(x,y,theta,pred,range){const cv=$('road'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#081423';ctx.fillRect(0,0,w,h);const max=Math.max(80,Math.abs(x)+25,y+25),sx=z=>w*.5+z/max*w*.44,sy=z=>h-35-z/max*(h-70);ctx.strokeStyle='#29415e';ctx.lineWidth=2;[-8,8].forEach(k=>{ctx.beginPath();ctx.moveTo(20,sy(k));ctx.lineTo(w-20,sy(k));ctx.stroke()});ctx.fillStyle='#9cb0ca';ctx.font='13px Segoe UI';ctx.fillText('Road (x axis)',w-105,sy(11));ctx.strokeStyle='#42d9ff';ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(sx(0),sy(0));ctx.lineTo(sx(x),sy(y));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#42d9ff';ctx.beginPath();ctx.arc(sx(0),sy(0),9,0,Math.PI*2);ctx.fill();ctx.fillText('RSU',sx(0)-14,sy(0)+26);ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(sx(x),sy(y),10,0,Math.PI*2);ctx.fill();ctx.fillText('Vehicle',sx(x)+13,sy(y)-12);const L=Math.min(max*.8,range*.85),px=L*Math.sin(pred),py=L*Math.cos(pred);ctx.strokeStyle='#54e39a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(sx(0),sy(0));ctx.lineTo(sx(px),sy(py));ctx.stroke();ctx.fillStyle='#54e39a';ctx.fillText('Predicted beam',sx(px)+5,sy(py)-6);}
+  function plotDD(l,k,M,N,ek,el){const cv=$('dd'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height,pad={l:58,r:20,t:25,b:42},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b,toX=z=>pad.l+Math.max(0,Math.min(1,z/(M-1)))*pw,toY=z=>pad.t+(1-(Math.max(-N/2,Math.min(N/2,z))+N/2)/N)*ph;ctx.clearRect(0,0,w,h);ctx.fillStyle='#081423';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#29415e';ctx.strokeRect(pad.l,pad.t,pw,ph);const xi=toX(l),yi=toY(k);for(let j=1;j<=4;j++){ctx.strokeStyle='rgba(156,176,202,.17)';ctx.beginPath();ctx.moveTo(pad.l,pad.t+j*ph/5);ctx.lineTo(pad.l+pw,pad.t+j*ph/5);ctx.stroke()}const g=ctx.createRadialGradient(xi,yi,1,xi,yi,62);g.addColorStop(0,'#fff7bf');g.addColorStop(.18,'#ffd166');g.addColorStop(.48,'rgba(66,217,255,.48)');g.addColorStop(1,'rgba(66,217,255,0)');ctx.fillStyle=g;ctx.fillRect(xi-65,yi-65,130,130);ctx.strokeStyle='#ffd166';ctx.beginPath();ctx.arc(xi,yi,6,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#42d9ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(toX(el),toY(ek),9,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#9cb0ca';ctx.font='13px Segoe UI';ctx.fillText('delay bin ℓ',w/2-25,h-12);ctx.save();ctx.translate(16,h/2+30);ctx.rotate(-Math.PI/2);ctx.fillText('Doppler bin k',0,0);ctx.restore();ctx.fillText('−N/2',pad.l-10,h-26);ctx.fillText('+N/2',pad.l-10,pad.t+5);ctx.fillStyle='#e8f1ff';ctx.fillText(`physical: (k=${fmt(k)}, ℓ=${fmt(l)}) • estimated: (k=${ek}, ℓ=${el})`,pad.l+12,pad.t+18);}
+  function mod(a,n){return ((a%n)+n)%n}
+  function otfsTrial(M,N,k,l,snrDb){const len=M*N,xr=new Float64Array(len),xi=new Float64Array(len),yr=new Float64Array(len),yi=new Float64Array(len),idx=(a,b)=>mod(a,N)*M+mod(b,M),noise=Math.sqrt(1/(2*Math.pow(10,snrDb/10)));for(let i=0;i<len;i++){xr[i]=(Math.random()<.5?-1:1)/Math.SQRT2;xi[i]=(Math.random()<.5?-1:1)/Math.SQRT2}for(let q=0;q<N;q++)for(let r=0;r<M;r++){let src=idx(q-k,r-l),z1=Math.sqrt(-2*Math.log(Math.max(Math.random(),1e-12)))*Math.cos(2*Math.PI*Math.random())*noise,z2=Math.sqrt(-2*Math.log(Math.max(Math.random(),1e-12)))*Math.cos(2*Math.PI*Math.random())*noise;yr[idx(q,r)]=xr[src]+z1;yi[idx(q,r)]=xi[src]+z2}let errors=0;for(let q=0;q<N;q++)for(let r=0;r<M;r++){let out=idx(q+k,r+l),src=idx(q,r);errors+=(yr[out]>=0)!=(xr[src]>=0);errors+=(yi[out]>=0)!=(xi[src]>=0)}let best=-1,ek=0,el=0;for(let dk=0;dk<N;dk++)for(let dl=0;dl<M;dl++){let re=0,im=0;for(let q=0;q<N;q++)for(let r=0;r<M;r++){let a=idx(q,r),b=idx(q-dk,r-dl);re+=yr[a]*xr[b]+yi[a]*xi[b];im+=yi[a]*xr[b]-yr[a]*xi[b]}let power=re*re+im*im;if(power>best){best=power;ek=dk;el=dl}}return {ber:errors/(2*len),ek:ek>N/2?ek-N:ek,el}}
+  function run(){let x=val('x'),y=Math.max(.1,val('y')),v=val('v'),e=val('err')*Math.PI/180,fc=val('fc')*1e9,df=val('df')*1e3,M=Math.max(2,val('m')),N=Math.max(2,val('n')),nt=Math.max(1,val('nt'));let d=Math.hypot(x,y),theta=Math.asin(x/d),pred=theta+e;
+    let re=0,im=0;for(let q=0;q<nt;q++){let z=Math.PI*q*(Math.sin(theta)-Math.sin(pred));re+=Math.cos(z);im+=Math.sin(z)} let gain=(re*re+im*im)/nt,gdB=10*Math.log10(Math.max(gain,1e-12));let gamma=2*d/c,omega=2*v*fc*Math.cos(theta)/c,T=1/df,l=gamma*M*df,k=omega*N*T,dr=c/(2*M*df),fd=df/N,dv=c*fd/(2*fc*Math.max(Math.cos(theta),.02)),rsnr=val('snr')+gdB-40*Math.log10(d/100),trial=otfsTrial(M,N,Math.round(k),Math.round(l),val('commsnr'));
+    $('range').textContent=fmt(d);$('doppler').textContent=fmt(omega);$('bins').textContent=`${fmt(l,1)} / ${fmt(k,1)}`;$('gain').textContent=fmt(gdB,1);$('ber').textContent=trial.ber===0?'0':trial.ber.toExponential(2);
+    $('derived').innerHTML=[['Angle θ',fmt(theta*180/Math.PI,2)+'°'],['Round-trip delay γ',fmt(gamma*1e6,3)+' μs'],['OTFS bandwidth MΔf',fmt(M*df/1e6,3)+' MHz'],['Range resolution',fmt(dr,2)+' m'],['Doppler resolution',fmt(fd,2)+' Hz'],['Velocity resolution',fmt(dv,3)+' m/s'],['Matched-filter DD estimate',`<span class="accent">k=${trial.ek}, ℓ=${trial.el}</span>`],['Predicted echo SNR',`<span class="${rsnr>10?'ok':'warn'}">${fmt(rsnr,1)} dB</span>`],['Frame duration NT',fmt(N*T*1e3,3)+' ms']].map(a=>`<div class="result"><span>${a[0]}</span><strong>${a[1]}</strong></div>`).join('');plotRoad(x,y,theta,pred,d);plotDD(l,k,M,N,trial.ek,trial.el);}
+  ids.forEach(id=>$(id).addEventListener('change',run));$('run').addEventListener('click',run);run();
+  </script>
+</body></html>
