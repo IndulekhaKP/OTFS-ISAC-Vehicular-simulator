@@ -2,7 +2,7 @@
 
 The sensing relations follow Yuan et al., IEEE JSTSP 2021:
     gamma = 2 * range / c
-    omega = 2 * speed * fc * cos(theta) / c
+    omega = 2 * speed * fc * sin(theta) / c
 The communications experiment uses the integer-bin DD equivalent channel,
 which is appropriate when delay/Doppler are aligned to the OTFS grid.
 """
@@ -38,13 +38,16 @@ def sensing_parameters(s: Scenario) -> dict[str, float]:
     distance = math.hypot(s.x_m, s.y_m)
     theta = math.asin(s.x_m / distance)
     gamma = 2.0 * distance / C
-    omega = 2.0 * s.speed_mps * s.carrier_hz * math.cos(theta) / C
+    # The vehicle velocity is along the road (the x axis).  theta is measured
+    # from broadside (the y axis), hence the radial component is v*sin(theta).
+    radial_speed = s.speed_mps * math.sin(theta)
+    omega = 2.0 * radial_speed * s.carrier_hz / C
     frame_duration = s.doppler_bins / s.subcarrier_spacing_hz
     delay_bin = gamma * s.delay_bins * s.subcarrier_spacing_hz
     doppler_bin = omega * frame_duration
     range_resolution = C / (2.0 * s.delay_bins * s.subcarrier_spacing_hz)
     doppler_resolution = s.subcarrier_spacing_hz / s.doppler_bins
-    velocity_resolution = C * doppler_resolution / (2.0 * s.carrier_hz * max(math.cos(theta), 1e-12))
+    velocity_resolution = C * doppler_resolution / (2.0 * s.carrier_hz * max(abs(math.sin(theta)), 1e-12))
     return {
         "range_m": distance,
         "angle_deg": math.degrees(theta),

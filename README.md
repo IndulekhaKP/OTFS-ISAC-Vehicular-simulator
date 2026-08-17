@@ -14,3 +14,11 @@ python run_demo.py
 ```
 
 The browser and Python versions intentionally share the same sensing formulas and a single-path DD-channel assumption.
+
+## Additional Python experiments
+
+- `otfs_waveform.py` provides unitary ISFFT/SFFT, rectangular-pulse Heisenberg/Wigner transforms, and QPSK symbols.
+- `otfs_radar.py` provides a sparse multi-target DD channel, 2-D matched-filter profile, NMS peak selection, and bin-to-range/velocity conversion.
+- `run_radar_demo.py` runs a reproducible two-target range-velocity example: `python run_radar_demo.py`.
+
+The geometry model treats the road as the x axis and measures θ from the y-axis (broadside); a vehicle moving along the road therefore has radial velocity `v sin(θ)`.
